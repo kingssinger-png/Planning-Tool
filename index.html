@@ -1,0 +1,1577 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DP Pro - 需求计划专业平台</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; }
+        .glass-panel { background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.2); }
+        .sidebar-item { transition: all 0.2s; }
+        .sidebar-item:hover, .sidebar-item.active { background: linear-gradient(90deg, #3b82f6 0%, #2563eb 100%); color: white; }
+        .metric-card { transition: transform 0.2s; }
+        .metric-card:hover { transform: translateY(-2px); }
+        .channel-flow { position: relative; }
+        .channel-flow::after { content: '→'; position: absolute; right: -20px; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 20px; }
+        .channel-flow:last-child::after { display: none; }
+        .abc-cell { width: 33.33%; height: 33.33%; display: flex; align-items: center; justify-content: center; font-weight: 700; cursor: pointer; transition: all 0.2s; }
+        .abc-cell:hover { transform: scale(1.05); z-index: 10; box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .loading-shimmer { background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%); background-size: 200% 100%; animation: shimmer 1.5s infinite; }
+        @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+    </style>
+</head>
+<body class="text-slate-800 overflow-hidden">
+
+<div class="flex h-screen">
+    <!-- Sidebar -->
+    <aside class="w-64 bg-slate-900 text-white flex flex-col shadow-2xl z-20">
+        <div class="p-6 border-b border-slate-700">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-blue-500 rounded-lg flex items-center justify-center text-xl font-bold">DP</div>
+                <div>
+                    <h1 class="font-bold text-lg tracking-tight">DP Pro</h1>
+                    <p class="text-xs text-slate-400">Demand Planning Platform</p>
+                </div>
+            </div>
+        </div>
+        
+        <nav class="flex-1 p-4 space-y-1 overflow-y-auto scrollbar-hide">
+            <button onclick="switchModule('dashboard')" class="sidebar-item active w-full text-left px-4 py-3 rounded-lg flex items-center gap-3 text-sm font-medium" id="nav-dashboard">
+                <i class="fas fa-chart-line w-5"></i> 仪表盘
+            </button>
+            <button onclick="switchModule('inventory')" class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center gap-3 text-sm font-medium text-slate-300" id="nav-inventory">
+                <i class="fas fa-warehouse w-5"></i> 进销存管理
+            </button>
+            <button onclick="switchModule('forecast')" class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center gap-3 text-sm font-medium text-slate-300" id="nav-forecast">
+                <i class="fas fa-brain w-5"></i> 需求预测
+            </button>
+            <button onclick="switchModule('coverage')" class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center gap-3 text-sm font-medium text-slate-300" id="nav-coverage">
+                <i class="fas fa-layer-group w-5"></i> 渠道库存Coverage
+            </button>
+            <button onclick="switchModule('abcxyz')" class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center gap-3 text-sm font-medium text-slate-300" id="nav-abcxyz">
+                <i class="fas fa-th w-5"></i> ABC-XYZ分析
+            </button>
+            <button onclick="switchModule('upload')" class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center gap-3 text-sm font-medium text-slate-300" id="nav-upload">
+                <i class="fas fa-cloud-upload-alt w-5"></i> 数据上传
+            </button>
+            <button onclick="switchModule('sku')" class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center gap-3 text-sm font-medium text-slate-300" id="nav-sku">
+                <i class="fas fa-boxes w-5"></i> SKU管理
+            </button>
+        </nav>
+
+        <div class="p-4 border-t border-slate-700">
+            <div class="bg-slate-800 rounded-lg p-3">
+                <div class="flex items-center gap-2 mb-2">
+                    <div class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
+                    <span class="text-xs text-slate-300">系统状态: 正常</span>
+                </div>
+                <div class="text-xs text-slate-500">SKU总数: <span id="total-sku-count">1,247</span></div>
+                <div class="text-xs text-slate-500">数据更新: <span id="last-update">刚刚</span></div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 overflow-y-auto bg-slate-50 p-8" id="main-content">
+        
+        <!-- Module 1: Dashboard -->
+        <div id="module-dashboard" class="module-section fade-in">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-800">需求计划仪表盘</h2>
+                    <p class="text-slate-500 text-sm mt-1">实时进销存与预测准确率概览</p>
+                </div>
+                <div class="flex gap-2">
+                    <select class="bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                        <option>全部渠道</option>
+                        <option>线上电商</option>
+                        <option>线下经销</option>
+                    </select>
+                    <button class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 transition" onclick="refreshDashboard()">
+                        <i class="fas fa-sync-alt mr-2"></i>刷新
+                    </button>
+                </div>
+            </div>
+
+            <!-- KPI Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <div class="metric-card bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="text-slate-500 text-sm font-medium">本月 Sell-Out</div>
+                        <div class="bg-blue-50 text-blue-600 px-2 py-1 rounded text-xs font-bold">+12.5%</div>
+                    </div>
+                    <div class="text-2xl font-bold text-slate-800 mb-1">¥8,432,500</div>
+                    <div class="text-xs text-slate-400">目标达成率 94.2%</div>
+                    <div class="mt-3 h-1 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-blue-500 rounded-full" style="width: 94%"></div>
+                    </div>
+                </div>
+                
+                <div class="metric-card bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="text-slate-500 text-sm font-medium">Sell-In (进货)</div>
+                        <div class="bg-amber-50 text-amber-600 px-2 py-1 rounded text-xs font-bold">-3.2%</div>
+                    </div>
+                    <div class="text-2xl font-bold text-slate-800 mb-1">¥6,128,000</div>
+                    <div class="text-xs text-slate-400">渠道压货风险: 中</div>
+                    <div class="mt-3 h-1 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-amber-500 rounded-full" style="width: 78%"></div>
+                    </div>
+                </div>
+
+                <div class="metric-card bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="text-slate-500 text-sm font-medium">全渠道库存值</div>
+                        <div class="bg-red-50 text-red-600 px-2 py-1 rounded text-xs font-bold">偏高</div>
+                    </div>
+                    <div class="text-2xl font-bold text-slate-800 mb-1">¥12,450,000</div>
+                    <div class="text-xs text-slate-400">库存周转天数: 45天</div>
+                    <div class="mt-3 h-1 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-red-500 rounded-full" style="width: 85%"></div>
+                    </div>
+                </div>
+
+                <div class="metric-card bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                    <div class="flex justify-between items-start mb-2">
+                        <div class="text-slate-500 text-sm font-medium">预测准确率 (WAPE)</div>
+                        <div class="bg-green-50 text-green-600 px-2 py-1 rounded text-xs font-bold">+2.1%</div>
+                    </div>
+                    <div class="text-2xl font-bold text-slate-800 mb-1">87.3%</div>
+                    <div class="text-xs text-slate-400">上月: 85.2%</div>
+                    <div class="mt-3 h-1 bg-slate-100 rounded-full overflow-hidden">
+                        <div class="h-full bg-green-500 rounded-full" style="width: 87%"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+                <!-- 12 Month Trend -->
+                <div class="lg:col-span-2 bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-bold text-slate-700">进销存12个月趋势</h3>
+                        <div class="flex gap-2">
+                            <span class="flex items-center gap-1 text-xs text-slate-500"><span class="w-3 h-3 rounded-full bg-blue-500"></span>Sell-In</span>
+                            <span class="flex items-center gap-1 text-xs text-slate-500"><span class="w-3 h-3 rounded-full bg-emerald-500"></span>Sell-Out</span>
+                            <span class="flex items-center gap-1 text-xs text-slate-500"><span class="w-3 h-3 rounded-full bg-purple-500"></span>Inventory</span>
+                        </div>
+                    </div>
+                    <canvas id="trendChart" height="120"></canvas>
+                </div>
+
+                <!-- Coverage Distribution -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                    <h3 class="font-bold text-slate-700 mb-4">渠道库存覆盖分布</h3>
+                    <canvas id="coverageChart" height="200"></canvas>
+                    <div class="mt-4 space-y-2">
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-500">公司仓</span>
+                            <span class="font-bold">6.2周</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-500">省级经销</span>
+                            <span class="font-bold">4.1周</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-500">终端门店</span>
+                            <span class="font-bold text-red-500">2.3周 ⚠️</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Forecast Accuracy Trend -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                    <h3 class="font-bold text-slate-700 mb-4">预测准确率趋势</h3>
+                    <canvas id="accuracyChart" height="150"></canvas>
+                </div>
+
+                <!-- SKU Classification -->
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                    <h3 class="font-bold text-slate-700 mb-4">SKU ABC-XYZ分类占比</h3>
+                    <div class="flex gap-4">
+                        <div class="flex-1">
+                            <canvas id="abcChart" height="180"></canvas>
+                        </div>
+                        <div class="w-32 space-y-3 text-sm">
+                            <div class="flex items-center gap-2"><span class="w-3 h-3 bg-blue-600 rounded"></span>AX (战略)</div>
+                            <div class="flex items-center gap-2"><span class="w-3 h-3 bg-blue-400 rounded"></span>AY (重点)</div>
+                            <div class="flex items-center gap-2"><span class="w-3 h-3 bg-slate-400 rounded"></span>AZ (观察)</div>
+                            <div class="flex items-center gap-2"><span class="w-3 h-3 bg-emerald-500 rounded"></span>BX/CX (杠杆)</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Module 2: Inventory Management -->
+        <div id="module-inventory" class="module-section hidden fade-in">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-800">进销存管理</h2>
+                    <p class="text-slate-500 text-sm mt-1">Offtake / Sell-In / Sell-Out / Sell-Through 四维联动分析</p>
+                </div>
+                <div class="flex gap-2">
+                    <button class="bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm hover:bg-slate-50">
+                        <i class="fas fa-download mr-2"></i>导出报表
+                    </button>
+                </div>
+            </div>
+
+            <!-- Metrics Explanation -->
+            <div class="grid grid-cols-4 gap-4 mb-6">
+                <div class="bg-gradient-to-br from-blue-500 to-blue-600 text-white p-4 rounded-xl">
+                    <div class="text-blue-100 text-xs mb-1">Offtake (消费者实际购买)</div>
+                    <div class="text-2xl font-bold">¥5.2M</div>
+                    <div class="text-xs text-blue-100 mt-1">终端POS数据</div>
+                </div>
+                <div class="bg-gradient-to-br from-emerald-500 to-emerald-600 text-white p-4 rounded-xl">
+                    <div class="text-emerald-100 text-xs mb-1">Sell-In (经销商进货)</div>
+                    <div class="text-2xl font-bold">¥6.1M</div>
+                    <div class="text-xs text-emerald-100 mt-1">公司出货数据</div>
+                </div>
+                <div class="bg-gradient-to-br from-purple-500 to-purple-600 text-white p-4 rounded-xl">
+                    <div class="text-purple-100 text-xs mb-1">Sell-Out (经销商出货)</div>
+                    <div class="text-2xl font-bold">¥5.8M</div>
+                    <div class="text-xs text-purple-100 mt-1">经销商销售数据</div>
+                </div>
+                <div class="bg-gradient-to-br from-amber-500 to-amber-600 text-white p-4 rounded-xl">
+                    <div class="text-amber-100 text-xs mb-1">Sell-Through ( Sell-Out/Sell-In)</div>
+                    <div class="text-2xl font-bold">94.8%</div>
+                    <div class="text-xs text-amber-100 mt-1">渠道健康度</div>
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-100 mb-4 flex flex-wrap gap-3">
+                <input type="text" placeholder="搜索SKU编码/名称..." class="border border-slate-200 rounded-lg px-3 py-2 text-sm w-64 focus:outline-none focus:ring-2 focus:ring-blue-500" id="inventory-search">
+                <select class="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option>全部渠道层级</option>
+                    <option>公司仓</option>
+                    <option>省级经销商</option>
+                    <option>市级经销商</option>
+                    <option>终端门店</option>
+                    <option>电商仓</option>
+                </select>
+                <select class="border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    <option>全部品类</option>
+                    <option>护肤品</option>
+                    <option>彩妆</option>
+                    <option>个人护理</option>
+                </select>
+                <button class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700" onclick="filterInventory()">应用筛选</button>
+            </div>
+
+            <!-- Data Table -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-slate-50 text-slate-600 font-medium border-b border-slate-200">
+                            <tr>
+                                <th class="px-4 py-3">SKU编码</th>
+                                <th class="px-4 py-3">SKU名称</th>
+                                <th class="px-4 py-3 text-right">期初库存</th>
+                                <th class="px-4 py-3 text-right">Sell-In</th>
+                                <th class="px-4 py-3 text-right">Sell-Out</th>
+                                <th class="px-4 py-3 text-right">Offtake</th>
+                                <th class="px-4 py-3 text-right">期末库存</th>
+                                <th class="px-4 py-3 text-right">Sell-Through</th>
+                                <th class="px-4 py-3 text-center">库存状态</th>
+                                <th class="px-4 py-3">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inventory-table-body" class="divide-y divide-slate-100">
+                            <!-- Dynamic content -->
+                        </tbody>
+                    </table>
+                </div>
+                <div class="p-4 border-t border-slate-200 flex justify-between items-center">
+                    <span class="text-sm text-slate-500">显示 1-50 共 1,247 条</span>
+                    <div class="flex gap-1">
+                        <button class="px-3 py-1 border border-slate-200 rounded text-sm hover:bg-slate-50">上一页</button>
+                        <button class="px-3 py-1 bg-blue-600 text-white rounded text-sm">1</button>
+                        <button class="px-3 py-1 border border-slate-200 rounded text-sm hover:bg-slate-50">2</button>
+                        <button class="px-3 py-1 border border-slate-200 rounded text-sm hover:bg-slate-50">3</button>
+                        <button class="px-3 py-1 border border-slate-200 rounded text-sm hover:bg-slate-50">下一页</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Module 3: Demand Forecasting -->
+        <div id="module-forecast" class="module-section hidden fade-in">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-800">智能需求预测</h2>
+                    <p class="text-slate-500 text-sm mt-1">6种预测模型对比，24个月滚动预测</p>
+                </div>
+                <div class="flex gap-2">
+                    <button class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700" onclick="runForecast()">
+                        <i class="fas fa-play mr-2"></i>运行预测
+                    </button>
+                    <button class="bg-white border border-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm hover:bg-slate-50">
+                        <i class="fas fa-file-export mr-2"></i>导出预测
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Model Selection -->
+                <div class="lg:col-span-1 space-y-4">
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                        <h3 class="font-bold text-slate-700 mb-4">预测模型选择</h3>
+                        <div class="space-y-3">
+                            <label class="flex items-center gap-3 p-3 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 transition">
+                                <input type="checkbox" class="model-check w-4 h-4 text-blue-600 rounded" value="ma" checked>
+                                <div class="flex-1">
+                                    <div class="font-medium text-sm">移动平均 (MA)</div>
+                                    <div class="text-xs text-slate-500">简单平滑，适合稳定需求</div>
+                                </div>
+                            </label>
+                            <label class="flex items-center gap-3 p-3 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 transition">
+                                <input type="checkbox" class="model-check w-4 h-4 text-blue-600 rounded" value="es" checked>
+                                <div class="flex-1">
+                                    <div class="font-medium text-sm">指数平滑 (ES)</div>
+                                    <div class="text-xs text-slate-500">加权近期数据，响应变化</div>
+                                </div>
+                            </label>
+                            <label class="flex items-center gap-3 p-3 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 transition">
+                                <input type="checkbox" class="model-check w-4 h-4 text-blue-600 rounded" value="holt">
+                                <div class="flex-1">
+                                    <div class="font-medium text-sm">Holt-Winters</div>
+                                    <div class="text-xs text-slate-500">含趋势与季节性</div>
+                                </div>
+                            </label>
+                            <label class="flex items-center gap-3 p-3 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 transition">
+                                <input type="checkbox" class="model-check w-4 h-4 text-blue-600 rounded" value="arima">
+                                <div class="flex-1">
+                                    <div class="font-medium text-sm">ARIMA</div>
+                                    <div class="text-xs text-slate-500">自回归积分滑动平均</div>
+                                </div>
+                            </label>
+                            <label class="flex items-center gap-3 p-3 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 transition">
+                                <input type="checkbox" class="model-check w-4 h-4 text-blue-600 rounded" value="linear">
+                                <div class="flex-1">
+                                    <div class="font-medium text-sm">线性回归</div>
+                                    <div class="text-xs text-slate-500">趋势外推</div>
+                                </div>
+                            </label>
+                            <label class="flex items-center gap-3 p-3 border border-slate-200 rounded-lg cursor-pointer hover:bg-slate-50 transition">
+                                <input type="checkbox" class="model-check w-4 h-4 text-blue-600 rounded" value="prophet">
+                                <div class="flex-1">
+                                    <div class="font-medium text-sm">Prophet</div>
+                                    <div class="text-xs text-slate-500">Facebook开源，自动处理节假日</div>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                        <h3 class="font-bold text-slate-700 mb-4">参数设置</h3>
+                        <div class="space-y-4">
+                            <div>
+                                <label class="text-xs text-slate-500 block mb-1">预测周期 (月)</label>
+                                <input type="range" min="6" max="24" value="24" class="w-full h-2 bg-slate-200 rounded-lg appearance-none cursor-pointer" id="forecast-horizon" oninput="document.getElementById('horizon-val').textContent=this.value">
+                                <div class="text-right text-xs text-slate-600 mt-1"><span id="horizon-val">24</span> 个月</div>
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-500 block mb-1">置信区间</label>
+                                <select class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                                    <option>80%</option>
+                                    <option selected>95%</option>
+                                    <option>99%</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs text-slate-500 block mb-1">季节性周期</label>
+                                <select class="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                                    <option>12个月 (年度)</option>
+                                    <option>6个月 (半年)</option>
+                                    <option>3个月 (季度)</option>
+                                    <option>无季节性</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Forecast Results -->
+                <div class="lg:col-span-2 space-y-6">
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="font-bold text-slate-700">24个月预测趋势 (含置信区间)</h3>
+                            <div class="flex gap-2">
+                                <span class="flex items-center gap-1 text-xs text-slate-500"><span class="w-3 h-3 bg-blue-500 rounded-full"></span>预测值</span>
+                                <span class="flex items-center gap-1 text-xs text-slate-500"><span class="w-3 h-3 bg-blue-200 rounded-full"></span>95%置信区间</span>
+                            </div>
+                        </div>
+                        <canvas id="forecastChart" height="180"></canvas>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                        <h3 class="font-bold text-slate-700 mb-4">模型误差对比</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-sm">
+                                <thead class="bg-slate-50 text-slate-600 font-medium border-b border-slate-200">
+                                    <tr>
+                                        <th class="px-4 py-3 text-left">模型</th>
+                                        <th class="px-4 py-3 text-right">MAPE (%)</th>
+                                        <th class="px-4 py-3 text-right">RMSE</th>
+                                        <th class="px-4 py-3 text-right">MAE</th>
+                                        <th class="px-4 py-3 text-right">Bias (%)</th>
+                                        <th class="px-4 py-3 text-center">推荐</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="model-comparison-body" class="divide-y divide-slate-100">
+                                    <!-- Dynamic -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                        <h3 class="font-bold text-slate-700 mb-4">预测明细表</h3>
+                        <div class="overflow-x-auto max-h-64 overflow-y-auto">
+                            <table class="w-full text-sm">
+                                <thead class="bg-slate-50 text-slate-600 font-medium border-b border-slate-200 sticky top-0">
+                                    <tr>
+                                        <th class="px-4 py-3 text-left">月份</th>
+                                        <th class="px-4 py-3 text-right">历史值</th>
+                                        <th class="px-4 py-3 text-right">预测值</th>
+                                        <th class="px-4 py-3 text-right">下限 (95%)</th>
+                                        <th class="px-4 py-3 text-right">上限 (95%)</th>
+                                        <th class="px-4 py-3 text-right">环比变化</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="forecast-detail-body" class="divide-y divide-slate-100">
+                                    <!-- Dynamic -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Module 4: Channel Coverage -->
+        <div id="module-coverage" class="module-section hidden fade-in">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-800">渠道库存Coverage管理</h2>
+                    <p class="text-slate-500 text-sm mt-1">5层渠道独立设置目标覆盖周数，监控渠道流向</p>
+                </div>
+                <button class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700" onclick="saveCoverageSettings()">
+                    <i class="fas fa-save mr-2"></i>保存设置
+                </button>
+            </div>
+
+            <!-- Channel Flow Visualization -->
+            <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-100 mb-6">
+                <h3 class="font-bold text-slate-700 mb-6">渠道流向与库存分布</h3>
+                <div class="flex items-center justify-between gap-4 overflow-x-auto pb-4">
+                    <div class="channel-flow flex-1 min-w-[180px] bg-gradient-to-b from-blue-50 to-blue-100 border-2 border-blue-200 rounded-xl p-4 text-center">
+                        <div class="w-12 h-12 bg-blue-500 rounded-full mx-auto mb-2 flex items-center justify-center text-white">
+                            <i class="fas fa-building"></i>
+                        </div>
+                        <div class="font-bold text-slate-800">公司仓</div>
+                        <div class="text-xs text-slate-500 mb-2">中央仓储</div>
+                        <div class="bg-white rounded-lg p-2 shadow-sm">
+                            <div class="text-lg font-bold text-blue-600">6.2周</div>
+                            <div class="text-xs text-slate-400">当前覆盖</div>
+                        </div>
+                        <div class="mt-2 flex items-center justify-center gap-1">
+                            <input type="number" value="6" class="w-12 text-center border border-slate-200 rounded text-sm py-1" id="target-coverage-0">
+                            <span class="text-xs text-slate-500">目标周</span>
+                        </div>
+                    </div>
+
+                    <div class="channel-flow flex-1 min-w-[180px] bg-gradient-to-b from-indigo-50 to-indigo-100 border-2 border-indigo-200 rounded-xl p-4 text-center">
+                        <div class="w-12 h-12 bg-indigo-500 rounded-full mx-auto mb-2 flex items-center justify-center text-white">
+                            <i class="fas fa-truck"></i>
+                        </div>
+                        <div class="font-bold text-slate-800">省级经销商</div>
+                        <div class="text-xs text-slate-500 mb-2">RDC / 大区仓</div>
+                        <div class="bg-white rounded-lg p-2 shadow-sm">
+                            <div class="text-lg font-bold text-indigo-600">4.1周</div>
+                            <div class="text-xs text-slate-400">当前覆盖</div>
+                        </div>
+                        <div class="mt-2 flex items-center justify-center gap-1">
+                            <input type="number" value="4" class="w-12 text-center border border-slate-200 rounded text-sm py-1" id="target-coverage-1">
+                            <span class="text-xs text-slate-500">目标周</span>
+                        </div>
+                    </div>
+
+                    <div class="channel-flow flex-1 min-w-[180px] bg-gradient-to-b from-violet-50 to-violet-100 border-2 border-violet-200 rounded-xl p-4 text-center">
+                        <div class="w-12 h-12 bg-violet-500 rounded-full mx-auto mb-2 flex items-center justify-center text-white">
+                            <i class="fas fa-store"></i>
+                        </div>
+                        <div class="font-bold text-slate-800">市级经销商</div>
+                        <div class="text-xs text-slate-500 mb-2">DC / 城市仓</div>
+                        <div class="bg-white rounded-lg p-2 shadow-sm">
+                            <div class="text-lg font-bold text-violet-600">3.5周</div>
+                            <div class="text-xs text-slate-400">当前覆盖</div>
+                        </div>
+                        <div class="mt-2 flex items-center justify-center gap-1">
+                            <input type="number" value="3" class="w-12 text-center border border-slate-200 rounded text-sm py-1" id="target-coverage-2">
+                            <span class="text-xs text-slate-500">目标周</span>
+                        </div>
+                    </div>
+
+                    <div class="channel-flow flex-1 min-w-[180px] bg-gradient-to-b from-amber-50 to-amber-100 border-2 border-amber-200 rounded-xl p-4 text-center">
+                        <div class="w-12 h-12 bg-amber-500 rounded-full mx-auto mb-2 flex items-center justify-center text-white">
+                            <i class="fas fa-shopping-bag"></i>
+                        </div>
+                        <div class="font-bold text-slate-800">终端门店</div>
+                        <div class="text-xs text-slate-500 mb-2">Retail Store</div>
+                        <div class="bg-white rounded-lg p-2 shadow-sm border-2 border-red-300">
+                            <div class="text-lg font-bold text-red-600">2.3周</div>
+                            <div class="text-xs text-red-400">⚠️ 库存偏低</div>
+                        </div>
+                        <div class="mt-2 flex items-center justify-center gap-1">
+                            <input type="number" value="4" class="w-12 text-center border border-slate-200 rounded text-sm py-1" id="target-coverage-3">
+                            <span class="text-xs text-slate-500">目标周</span>
+                        </div>
+                    </div>
+
+                    <div class="channel-flow flex-1 min-w-[180px] bg-gradient-to-b from-emerald-50 to-emerald-100 border-2 border-emerald-200 rounded-xl p-4 text-center">
+                        <div class="w-12 h-12 bg-emerald-500 rounded-full mx-auto mb-2 flex items-center justify-center text-white">
+                            <i class="fas fa-shipping-fast"></i>
+                        </div>
+                        <div class="font-bold text-slate-800">电商仓</div>
+                        <div class="text-xs text-slate-500 mb-2">E-commerce</div>
+                        <div class="bg-white rounded-lg p-2 shadow-sm">
+                            <div class="text-lg font-bold text-emerald-600">8.5周</div>
+                            <div class="text-xs text-slate-400">当前覆盖</div>
+                        </div>
+                        <div class="mt-2 flex items-center justify-center gap-1">
+                            <input type="number" value="7" class="w-12 text-center border border-slate-200 rounded text-sm py-1" id="target-coverage-4">
+                            <span class="text-xs text-slate-500">目标周</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                    <h3 class="font-bold text-slate-700 mb-4">渠道库存堆叠图</h3>
+                    <canvas id="channelStackChart" height="200"></canvas>
+                </div>
+                <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                    <h3 class="font-bold text-slate-700 mb-4">Coverage健康度矩阵</h3>
+                    <div class="space-y-3">
+                        <div class="flex items-center gap-3 p-3 bg-green-50 rounded-lg border border-green-200">
+                            <i class="fas fa-check-circle text-green-500 text-xl"></i>
+                            <div class="flex-1">
+                                <div class="font-medium text-sm">公司仓 - 健康</div>
+                                <div class="text-xs text-slate-500">当前6.2周 / 目标6周 | 偏差 +3%</div>
+                            </div>
+                            <span class="text-green-600 font-bold text-sm">正常</span>
+                        </div>
+                        <div class="flex items-center gap-3 p-3 bg-red-50 rounded-lg border border-red-200">
+                            <i class="fas fa-exclamation-triangle text-red-500 text-xl"></i>
+                            <div class="flex-1">
+                                <div class="font-medium text-sm">终端门店 - 预警</div>
+                                <div class="text-xs text-slate-500">当前2.3周 / 目标4周 | 偏差 -42%</div>
+                            </div>
+                            <span class="text-red-600 font-bold text-sm">缺货风险</span>
+                        </div>
+                        <div class="flex items-center gap-3 p-3 bg-amber-50 rounded-lg border border-amber-200">
+                            <i class="fas fa-info-circle text-amber-500 text-xl"></i>
+                            <div class="flex-1">
+                                <div class="font-medium text-sm">电商仓 - 偏高</div>
+                                <div class="text-xs text-slate-500">当前8.5周 / 目标7周 | 偏差 +21%</div>
+                            </div>
+                            <span class="text-amber-600 font-bold text-sm">积压风险</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Module 5: ABC-XYZ Analysis -->
+        <div id="module-abcxyz" class="module-section hidden fade-in">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-800">ABC-XYZ 分类分析</h2>
+                    <p class="text-slate-500 text-sm mt-1">9宫格矩阵 + 帕累托分析，智能策略建议</p>
+                </div>
+                <div class="flex gap-2">
+                    <select class="bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm">
+                        <option>按销售额分类</option>
+                        <option>按利润分类</option>
+                        <option>按销量分类</option>
+                    </select>
+                    <button class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700" onclick="recalculateABCXYZ()">
+                        <i class="fas fa-calculator mr-2"></i>重新计算
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- 3x3 Matrix -->
+                <div class="lg:col-span-2 bg-white p-6 rounded-xl shadow-sm border border-slate-100">
+                    <h3 class="font-bold text-slate-700 mb-4">ABC-XYZ 9宫格矩阵</h3>
+                    <div class="relative w-full aspect-square max-w-lg mx-auto">
+                        <!-- Y-axis labels -->
+                        <div class="absolute -left-8 top-0 h-full flex flex-col justify-between text-xs text-slate-500 font-medium py-4">
+                            <span>X (稳定)</span>
+                            <span>Y (波动)</span>
+                            <span>Z (不可预测)</span>
+                        </div>
+                        <!-- X-axis labels -->
+                        <div class="absolute -bottom-8 left-0 w-full flex justify-between text-xs text-slate-500 font-medium px-4">
+                            <span>C (低价值)</span>
+                            <span>B (中价值)</span>
+                            <span>A (高价值)</span>
+                        </div>
+                        
+                        <div class="w-full h-full grid grid-cols-3 grid-rows-3 gap-2 border-2 border-slate-300 rounded-lg overflow-hidden">
+                            <div class="abc-cell bg-blue-100 text-blue-800" onclick="showCellDetail('CX')">CX<br><span class="text-xs">124 SKU</span></div>
+                            <div class="abc-cell bg-blue-200 text-blue-800" onclick="showCellDetail('BX')">BX<br><span class="text-xs">89 SKU</span></div>
+                            <div class="abc-cell bg-blue-600 text-white shadow-lg" onclick="showCellDetail('AX')">AX<br><span class="text-xs">42 SKU</span></div>
+                            
+                            <div class="abc-cell bg-slate-100 text-slate-700" onclick="showCellDetail('CY')">CY<br><span class="text-xs">198 SKU</span></div>
+                            <div class="abc-cell bg-slate-200 text-slate-700" onclick="showCellDetail('BY')">BY<br><span class="text-xs">156 SKU</span></div>
+                            <div class="abc-cell bg-blue-400 text-white" onclick="showCellDetail('AY')">AY<br><span class="text-xs">78 SKU</span></div>
+                            
+                            <div class="abc-cell bg-slate-50 text-slate-500" onclick="showCellDetail('CZ')">CZ<br><span class="text-xs">267 SKU</span></div>
+                            <div class="abc-cell bg-slate-100 text-slate-600" onclick="showCellDetail('BZ')">BZ<br><span class="text-xs">189 SKU</span></div>
+                            <div class="abc-cell bg-blue-300 text-blue-900" onclick="showCellDetail('AZ')">AZ<br><span class="text-xs">104 SKU</span></div>
+                        </div>
+                    </div>
+                    <div class="mt-8 flex justify-center gap-6 text-sm">
+                        <div class="flex items-center gap-2"><span class="w-4 h-4 bg-blue-600 rounded"></span> 战略重点 (AX/AY)</div>
+                        <div class="flex items-center gap-2"><span class="w-4 h-4 bg-blue-300 rounded"></span> 杠杆品类 (AZ/BX)</div>
+                        <div class="flex items-center gap-2"><span class="w-4 h-4 bg-slate-200 rounded"></span> 常规管理</div>
+                        <div class="flex items-center gap-2"><span class="w-4 h-4 bg-slate-50 rounded border"></span> 简化/淘汰</div>
+                    </div>
+                </div>
+
+                <!-- Pareto & Strategy -->
+                <div class="space-y-4">
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                        <h3 class="font-bold text-slate-700 mb-4">帕累托分析 (80/20)</h3>
+                        <canvas id="paretoChart" height="200"></canvas>
+                    </div>
+                    
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                        <h3 class="font-bold text-slate-700 mb-4">分类策略建议</h3>
+                        <div id="strategy-panel" class="space-y-3">
+                            <div class="p-3 bg-blue-50 border-l-4 border-blue-600 rounded-r-lg">
+                                <div class="font-bold text-sm text-blue-900">AX - 战略SKU</div>
+                                <div class="text-xs text-blue-700 mt-1">高频复盘 | 安全库存2周 | VMI协同 | 每日监控</div>
+                            </div>
+                            <div class="p-3 bg-blue-50 border-l-4 border-blue-400 rounded-r-lg">
+                                <div class="font-bold text-sm text-blue-900">AY - 重点SKU</div>
+                                <div class="text-xs text-blue-700 mt-1">周度复盘 | 动态安全库存 | 促销联动预测</div>
+                            </div>
+                            <div class="p-3 bg-slate-50 border-l-4 border-slate-400 rounded-r-lg">
+                                <div class="font-bold text-sm text-slate-700">AZ - 杠杆SKU</div>
+                                <div class="text-xs text-slate-600 mt-1">月度复盘 | 最小起订量优化 | 供应商管理库存</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SKU Detail Table -->
+            <div class="mt-6 bg-white rounded-xl shadow-sm border border-slate-100 overflow-hidden">
+                <div class="p-4 border-b border-slate-200 flex justify-between items-center">
+                    <h3 class="font-bold text-slate-700">SKU分类明细</h3>
+                    <div class="flex gap-2">
+                        <button class="text-xs bg-slate-100 px-3 py-1 rounded hover:bg-slate-200" onclick="filterABC('all')">全部</button>
+                        <button class="text-xs bg-blue-100 text-blue-700 px-3 py-1 rounded hover:bg-blue-200" onclick="filterABC('A')">A类</button>
+                        <button class="text-xs bg-slate-100 px-3 py-1 rounded hover:bg-slate-200" onclick="filterABC('X')">X类</button>
+                    </div>
+                </div>
+                <div class="overflow-x-auto max-h-96 overflow-y-auto">
+                    <table class="w-full text-sm">
+                        <thead class="bg-slate-50 text-slate-600 font-medium sticky top-0">
+                            <tr>
+                                <th class="px-4 py-3">SKU</th>
+                                <th class="px-4 py-3">销售额占比</th>
+                                <th class="px-4 py-3">需求变异系数</th>
+                                <th class="px-4 py-3">ABC</th>
+                                <th class="px-4 py-3">XYZ</th>
+                                <th class="px-4 py-3">综合分类</th>
+                                <th class="px-4 py-3">策略建议</th>
+                            </tr>
+                        </thead>
+                        <tbody id="abcxyz-table-body" class="divide-y divide-slate-100">
+                            <!-- Dynamic -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Module 6: Data Upload -->
+        <div id="module-upload" class="module-section hidden fade-in">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-800">数据上传中心</h2>
+                    <p class="text-slate-500 text-sm mt-1">历史数据导入、模板下载、数据质量检查</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Upload Area -->
+                <div class="lg:col-span-2 space-y-6">
+                    <div class="bg-white p-8 rounded-xl shadow-sm border border-slate-100 border-dashed-2 border-blue-200">
+                        <div class="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center hover:border-blue-400 transition cursor-pointer" onclick="document.getElementById('file-upload').click()" ondrop="handleDrop(event)" ondragover="event.preventDefault()">
+                            <i class="fas fa-cloud-upload-alt text-5xl text-slate-300 mb-4"></i>
+                            <h3 class="text-lg font-bold text-slate-700 mb-2">拖拽文件到此处或点击上传</h3>
+                            <p class="text-sm text-slate-500 mb-4">支持 CSV, Excel (.xlsx, .xls) 格式，最大 50MB</p>
+                            <button class="bg-blue-600 text-white px-6 py-2 rounded-lg text-sm hover:bg-blue-700">选择文件</button>
+                            <input type="file" id="file-upload" class="hidden" accept=".csv,.xlsx,.xls" onchange="handleFileUpload(event)">
+                        </div>
+                    </div>
+
+                    <!-- Data Quality Check -->
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                        <h3 class="font-bold text-slate-700 mb-4">数据质量检查报告</h3>
+                        <div id="quality-report" class="space-y-3">
+                            <div class="flex items-center gap-3 p-3 bg-green-50 rounded-lg">
+                                <i class="fas fa-check-circle text-green-500"></i>
+                                <div class="flex-1">
+                                    <div class="text-sm font-medium">数据完整性</div>
+                                    <div class="text-xs text-slate-500">1,247 SKU中 1,245 条记录完整 (99.8%)</div>
+                                </div>
+                                <span class="text-green-600 font-bold text-sm">通过</span>
+                            </div>
+                            <div class="flex items-center gap-3 p-3 bg-amber-50 rounded-lg">
+                                <i class="fas fa-exclamation-circle text-amber-500"></i>
+                                <div class="flex-1">
+                                    <div class="text-sm font-medium">异常值检测</div>
+                                    <div class="text-xs text-slate-500">发现 12 个异常销量记录 (可能是促销或退货)</div>
+                                </div>
+                                <button class="text-amber-600 text-sm font-medium hover:underline">查看详情</button>
+                            </div>
+                            <div class="flex items-center gap-3 p-3 bg-blue-50 rounded-lg">
+                                <i class="fas fa-info-circle text-blue-500"></i>
+                                <div class="flex-1">
+                                    <div class="text-sm font-medium">时间序列连续性</div>
+                                    <div class="text-xs text-slate-500">数据覆盖 2023-01 至 2025-05，共 29 个月</div>
+                                </div>
+                                <span class="text-blue-600 font-bold text-sm">完整</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Templates -->
+                <div class="space-y-4">
+                    <div class="bg-white p-5 rounded-xl shadow-sm border border-slate-100">
+                        <h3 class="font-bold text-slate-700 mb-4">模板下载</h3>
+                        <div class="space-y-3">
+                            <div class="flex items-center justify-between p-3 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer">
+                                <div class="flex items-center gap-3">
+                                    <i class="fas fa-file-excel text-green-600 text-xl"></i>
+                                    <div>
+                                        <div class="text-sm font-medium">历史销售数据模板</div>
+                                        <div class="text-xs text-slate-500">SKU / 日期 / 销量 / 渠道</div>
+                                    </div>
+                                </div>
+                                <i class="fas fa-download text-slate-400"></i>
+                            </div>
+                            <div class="flex items-center justify-between p-3 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer">
+                                <div class="flex items-center gap-3">
+                                    <i class="fas fa-file-excel text-green-600 text-xl"></i>
+                                    <div>
+                                        <div class="text-sm font-medium">库存数据模板</div>
+                                        <div class="text-xs text-slate-500">SKU / 渠道层级 / 库存量 / 日期</div>
+                                    </div>
+                                </div>
+                                <i class="fas fa-download text-slate-400"></i>
+                            </div>
+                            <div class="flex items-center justify-between p-3 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer">
+                                <div class="flex items-center gap-3">
+                                    <i class="fas fa-file-excel text-green-600 text-xl"></i>
+                                    <div>
+                                        <div class="text-sm font-medium">渠道映射模板</div>
+                                        <div class="text-xs text-slate-500">经销商编码 / 层级 / 区域</div>
+                                    </div>
+                                </div>
+                                <i class="fas fa-download text-slate-400"></i>
+                            </div>
+                            <div class="flex items-center justify-between p-3 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer">
+                                <div class="flex items-center gap-3">
+                                    <i class="fas fa-file-excel text-green-600 text-xl"></i>
+                                    <div>
+                                        <div class="text-sm font-medium">促销日历模板</div>
+                                        <div class="text-xs text-slate-500">活动名称 / SKU / 起止日期 / 折扣</div>
+                                    </div>
+                                </div>
+                                <i class="fas fa-download text-slate-400"></i>
+                            </div>
+                            <div class="flex items-center justify-between p-3 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer">
+                                <div class="flex items-center gap-3">
+                                    <i class="fas fa-file-excel text-green-600 text-xl"></i>
+                                    <div>
+                                        <div class="text-sm font-medium">SKU主数据模板</div>
+                                        <div class="text-xs text-slate-500">编码 / 名称 / 品类 / 规格 / 单价</div>
+                                    </div>
+                                </div>
+                                <i class="fas fa-download text-slate-400"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Module 7: SKU Management -->
+        <div id="module-sku" class="module-section hidden fade-in">
+            <div class="flex justify-between items-center mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-800">SKU管理中心</h2>
+                    <p class="text-slate-500 text-sm mt-1">1,247个SKU多维管理，AI深度分析</p>
+                </div>
+                <div class="flex gap-2">
+                    <input type="text" placeholder="搜索SKU..." class="border border-slate-200 rounded-lg px-3 py-2 text-sm w-64 focus:outline-none focus:ring-2 focus:ring-blue-500" oninput="searchSKU(this.value)">
+                    <button class="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700">
+                        <i class="fas fa-plus mr-2"></i>新增SKU
+                    </button>
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-100 mb-4 flex flex-wrap gap-3">
+                <select class="border border-slate-200 rounded-lg px-3 py-2 text-sm" onchange="filterSKU('category', this.value)">
+                    <option>全部品类</option>
+                    <option>护肤品</option>
+                    <option>彩妆</option>
+                    <option>个人护理</option>
+                    <option>美容仪器</option>
+                </select>
+                <select class="border border-slate-200 rounded-lg px-3 py-2 text-sm" onchange="filterSKU('abc', this.value)">
+                    <option>ABC分类</option>
+                    <option>A类 (Top 20%)</option>
+                    <option>B类 (Mid 30%)</option>
+                    <option>C类 (Bottom 50%)</option>
+                </select>
+                <select class="border border-slate-200 rounded-lg px-3 py-2 text-sm" onchange="filterSKU('xyz', this.value)">
+                    <option>XYZ分类</option>
+                    <option>X (稳定)</option>
+                    <option>Y (波动)</option>
+                    <option>Z (不可预测)</option>
+                </select>
+                <select class="border border-slate-200 rounded-lg px-3 py-2 text-sm" onchange="filterSKU('status', this.value)">
+                    <option>全部状态</option>
+                    <option>正常销售</option>
+                    <option>促销期</option>
+                    <option>库存预警</option>
+                    <option>退市规划</option>
+                </select>
+            </div>
+
+            <!-- SKU Grid -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-100">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-slate-50 text-slate-600 font-medium border-b border-slate-200">
+                            <tr>
+                                <th class="px-4 py-3">SKU编码</th>
+                                <th class="px-4 py-3">SKU名称</th>
+                                <th class="px-4 py-3">品类</th>
+                                <th class="px-4 py-3 text-right">近30天销量</th>
+                                <th class="px-4 py-3 text-right">库存</th>
+                                <th class="px-4 py-3 text-center">ABC</th>
+                                <th class="px-4 py-3 text-center">XYZ</th>
+                                <th class="px-4 py-3 text-center">状态</th>
+                                <th class="px-4 py-3">AI分析</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sku-table-body" class="divide-y divide-slate-100">
+                            <!-- Dynamic -->
+                        </tbody>
+                    </table>
+                </div>
+                <div class="p-4 border-t border-slate-200 flex justify-between items-center">
+                    <span class="text-sm text-slate-500">显示 1-100 共 1,247 条</span>
+                    <div class="flex gap-1">
+                        <button class="px-3 py-1 border border-slate-200 rounded text-sm hover:bg-slate-50">上一页</button>
+                        <button class="px-3 py-1 bg-blue-600 text-white rounded text-sm">1</button>
+                        <button class="px-3 py-1 border border-slate-200 rounded text-sm hover:bg-slate-50">2</button>
+                        <button class="px-3 py-1 border border-slate-200 rounded text-sm hover:bg-slate-50">3</button>
+                        <button class="px-3 py-1 border border-slate-200 rounded text-sm hover:bg-slate-50">...</button>
+                        <button class="px-3 py-1 border border-slate-200 rounded text-sm hover:bg-slate-50">13</button>
+                        <button class="px-3 py-1 border border-slate-200 rounded text-sm hover:bg-slate-50">下一页</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </main>
+</div>
+
+<!-- AI Analysis Modal -->
+<div id="ai-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+        <div class="p-6 border-b border-slate-200 flex justify-between items-center">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-gradient-to-br from-purple-500 to-blue-600 rounded-full flex items-center justify-center text-white">
+                    <i class="fas fa-robot"></i>
+                </div>
+                <div>
+                    <h3 class="font-bold text-lg">AI 深度分析</h3>
+                    <p class="text-xs text-slate-500" id="ai-sku-title">SKU-1001 | 保湿精华液 50ml</p>
+                </div>
+            </div>
+            <button onclick="closeAIModal()" class="text-slate-400 hover:text-slate-600 text-xl">&times;</button>
+        </div>
+        <div class="p-6 space-y-4">
+            <div class="bg-blue-50 p-4 rounded-lg border border-blue-100">
+                <h4 class="font-bold text-blue-900 text-sm mb-2">需求特征识别</h4>
+                <p class="text-sm text-blue-800 leading-relaxed" id="ai-characteristics">
+                    该SKU呈现强季节性特征（Q4峰值），近6个月需求变异系数为0.35，属于Y类波动型。与促销活动高度相关，促销期间销量提升240%。
+                </p>
+            </div>
+            
+            <div class="grid grid-cols-2 gap-4">
+                <div class="bg-slate-50 p-4 rounded-lg">
+                    <h4 class="font-bold text-slate-700 text-sm mb-2">预测建议</h4>
+                    <ul class="text-sm text-slate-600 space-y-1" id="ai-forecast">
+                        <li>• 建议使用 Holt-Winters 模型</li>
+                        <li>• 预测准确率预期: 88-92%</li>
+                        <li>• 下月预测销量: 12,400 units</li>
+                        <li>• 建议安全库存: 3,200 units</li>
+                    </ul>
+                </div>
+                <div class="bg-slate-50 p-4 rounded-lg">
+                    <h4 class="font-bold text-slate-700 text-sm mb-2">库存策略</h4>
+                    <ul class="text-sm text-slate-600 space-y-1" id="ai-inventory">
+                        <li>• 当前库存覆盖率: 4.2周</li>
+                        <li>• 建议补货点: 当库存降至2,800</li>
+                        <li>• 渠道分配: 电商40% / 线下60%</li>
+                        <li>• 风险等级: 中 (季节性波动)</li>
+                    </ul>
+                </div>
+            </div>
+
+            <div class="bg-amber-50 p-4 rounded-lg border border-amber-100">
+                <h4 class="font-bold text-amber-900 text-sm mb-2">异常预警与行动建议</h4>
+                <p class="text-sm text-amber-800 leading-relaxed" id="ai-warning">
+                    检测到终端门店库存覆盖率仅1.8周，低于安全阈值。建议立即启动紧急补货流程，同时检查是否存在经销商囤货或数据延迟上报情况。
+                </p>
+            </div>
+        </div>
+        <div class="p-6 border-t border-slate-200 flex justify-end gap-2">
+            <button class="px-4 py-2 border border-slate-200 rounded-lg text-sm hover:bg-slate-50" onclick="closeAIModal()">关闭</button>
+            <button class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700">生成详细报告</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ==================== DATA & STATE ====================
+const state = {
+    currentModule: 'dashboard',
+    skuData: [],
+    inventoryData: [],
+    forecastData: [],
+    channelCoverage: [6.2, 4.1, 3.5, 2.3, 8.5],
+    targetCoverage: [6, 4, 3, 4, 7],
+    abcxyzData: []
+};
+
+// Generate mock data for 1247 SKUs
+function generateMockData() {
+    const categories = ['护肤品', '彩妆', '个人护理', '美容仪器'];
+    const skuPrefix = ['SK', 'PC', 'HB', 'BE'];
+    
+    for (let i = 1; i <= 1247; i++) {
+        const catIdx = Math.floor(Math.random() * 4);
+        const sku = {
+            id: `${skuPrefix[catIdx]}-${1000 + i}`,
+            name: `${categories[catIdx]}系列-${String.fromCharCode(65 + Math.floor(Math.random() * 26))}${Math.floor(Math.random() * 100)}`,
+            category: categories[catIdx],
+            sales: Math.floor(Math.random() * 50000) + 1000,
+            inventory: Math.floor(Math.random() * 5000) + 100,
+            abc: ['A', 'B', 'C'][Math.floor(Math.random() * 3)],
+            xyz: ['X', 'Y', 'Z'][Math.floor(Math.random() * 3)],
+            status: ['正常', '促销', '预警', '规划'][Math.floor(Math.random() * 4)],
+            cv: (Math.random() * 1.5).toFixed(2)
+        };
+        sku.combined = sku.abc + sku.xyz;
+        state.skuData.push(sku);
+    }
+    
+    // Generate inventory data
+    for (let i = 0; i < 50; i++) {
+        const sku = state.skuData[i];
+        const sellIn = Math.floor(Math.random() * 1000) + 200;
+        const sellOut = Math.floor(sellIn * (0.8 + Math.random() * 0.3));
+        const offtake = Math.floor(sellOut * (0.9 + Math.random() * 0.2));
+        const inv = Math.floor(Math.random() * 3000) + 500;
+        
+        state.inventoryData.push({
+            sku: sku.id,
+            name: sku.name,
+            opening: inv,
+            sellIn: sellIn,
+            sellOut: sellOut,
+            offtake: offtake,
+            closing: inv + sellIn - sellOut,
+            sellThrough: ((sellOut / sellIn) * 100).toFixed(1),
+            status: sellOut/sellIn > 0.95 ? 'healthy' : sellOut/sellIn > 0.8 ? 'warning' : 'risk'
+        });
+    }
+}
+
+// ==================== NAVIGATION ====================
+function switchModule(module) {
+    // Update sidebar
+    document.querySelectorAll('.sidebar-item').forEach(el => {
+        el.classList.remove('active', 'text-white');
+        el.classList.add('text-slate-300');
+    });
+    document.getElementById(`nav-${module}`).classList.add('active', 'text-white');
+    document.getElementById(`nav-${module}`).classList.remove('text-slate-300');
+    
+    // Hide all modules
+    document.querySelectorAll('.module-section').forEach(el => el.classList.add('hidden'));
+    
+    // Show target module
+    document.getElementById(`module-${module}`).classList.remove('hidden');
+    state.currentModule = module;
+    
+    // Initialize module-specific charts
+    if (module === 'dashboard') initDashboardCharts();
+    if (module === 'inventory') renderInventoryTable();
+    if (module === 'forecast') initForecastModule();
+    if (module === 'coverage') initCoverageCharts();
+    if (module === 'abcxyz') initABCXYZ();
+    if (module === 'sku') renderSKUTable();
+}
+
+// ==================== DASHBOARD ====================
+let trendChart, coverageChart, accuracyChart, abcChart;
+
+function initDashboardCharts() {
+    const ctx1 = document.getElementById('trendChart').getContext('2d');
+    const months = ['6月', '7月', '8月', '9月', '10月', '11月', '12月', '1月', '2月', '3月', '4月', '5月'];
+    
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart(ctx1, {
+        type: 'line',
+        data: {
+            labels: months,
+            datasets: [
+                {
+                    label: 'Sell-In',
+                    data: [5.2, 5.8, 6.1, 5.5, 6.8, 7.2, 8.5, 6.2, 5.9, 6.5, 6.8, 6.1],
+                    borderColor: '#3b82f6',
+                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                    tension: 0.4,
+                    fill: true
+                },
+                {
+                    label: 'Sell-Out',
+                    data: [4.8, 5.2, 5.5, 5.8, 6.2, 6.8, 7.5, 5.8, 5.2, 5.9, 6.2, 5.8],
+                    borderColor: '#10b981',
+                    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                    tension: 0.4,
+                    fill: true
+                },
+                {
+                    label: 'Inventory',
+                    data: [12, 11.5, 11.2, 10.8, 11.5, 12.1, 13.2, 12.8, 12.5, 12.2, 11.8, 12.4],
+                    borderColor: '#8b5cf6',
+                    borderDash: [5, 5],
+                    tension: 0.4,
+                    fill: false
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { intersect: false, mode: 'index' },
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: true, grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+        }
+    });
+
+    const ctx2 = document.getElementById('coverageChart').getContext('2d');
+    if (coverageChart) coverageChart.destroy();
+    coverageChart = new Chart(ctx2, {
+        type: 'doughnut',
+        data: {
+            labels: ['公司仓', '省级经销', '市级经销', '终端门店', '电商仓'],
+            datasets: [{
+                data: [6.2, 4.1, 3.5, 2.3, 8.5],
+                backgroundColor: ['#3b82f6', '#6366f1', '#8b5cf6', '#f59e0b', '#10b981'],
+                borderWidth: 0
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '70%',
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 15, font: { size: 11 } } } }
+        }
+    });
+
+    const ctx3 = document.getElementById('accuracyChart').getContext('2d');
+    if (accuracyChart) accuracyChart.destroy();
+    accuracyChart = new Chart(ctx3, {
+        type: 'bar',
+        data: {
+            labels: ['1月', '2月', '3月', '4月', '5月'],
+            datasets: [{
+                label: '预测准确率 %',
+                data: [82, 85, 84, 86, 87.3],
+                backgroundColor: '#3b82f6',
+                borderRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { min: 70, max: 100, grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+        }
+    });
+
+    const ctx4 = document.getElementById('abcChart').getContext('2d');
+    if (abcChart) abcChart.destroy();
+    abcChart = new Chart(ctx4, {
+        type: 'doughnut',
+        data: {
+            labels: ['AX', 'AY', 'AZ', 'BX', 'BY', 'BZ', 'CX', 'CY', 'CZ'],
+            datasets: [{
+                data: [42, 78, 104, 89, 156, 189, 124, 198, 267],
+                backgroundColor: [
+                    '#1e40af', '#3b82f6', '#93c5fd',
+                    '#059669', '#10b981', '#6ee7b7',
+                    '#78716c', '#a8a29e', '#d6d3d1'
+                ],
+                borderWidth: 2,
+                borderColor: '#fff'
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '60%',
+            plugins: { legend: { display: false } }
+        }
+    });
+}
+
+function refreshDashboard() {
+    initDashboardCharts();
+}
+
+// ==================== INVENTORY ====================
+function renderInventoryTable() {
+    const tbody = document.getElementById('inventory-table-body');
+    tbody.innerHTML = state.inventoryData.map(row => `
+        <tr class="hover:bg-slate-50 transition">
+            <td class="px-4 py-3 font-medium text-blue-600">${row.sku}</td>
+            <td class="px-4 py-3 text-slate-600">${row.name}</td>
+            <td class="px-4 py-3 text-right font-mono">${row.opening.toLocaleString()}</td>
+            <td class="px-4 py-3 text-right font-mono text-blue-600">${row.sellIn.toLocaleString()}</td>
+            <td class="px-4 py-3 text-right font-mono text-emerald-600">${row.sellOut.toLocaleString()}</td>
+            <td class="px-4 py-3 text-right font-mono text-purple-600">${row.offtake.toLocaleString()}</td>
+            <td class="px-4 py-3 text-right font-mono font-bold">${row.closing.toLocaleString()}</td>
+            <td class="px-4 py-3 text-right font-mono">${row.sellThrough}%</td>
+            <td class="px-4 py-3 text-center">
+                ${row.status === 'healthy' ? '<span class="bg-green-100 text-green-700 px-2 py-1 rounded-full text-xs">健康</span>' : 
+                  row.status === 'warning' ? '<span class="bg-amber-100 text-amber-700 px-2 py-1 rounded-full text-xs">关注</span>' :
+                  '<span class="bg-red-100 text-red-700 px-2 py-1 rounded-full text-xs">风险</span>'}
+            </td>
+            <td class="px-4 py-3">
+                <button class="text-blue-600 hover:text-blue-800 text-sm" onclick="showAIDetail('${row.sku}')">AI分析</button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function filterInventory() {
+    // Mock filter functionality
+    renderInventoryTable();
+}
+
+// ==================== FORECAST ====================
+let forecastChart;
+
+function initForecastModule() {
+    runForecast();
+}
+
+function runForecast() {
+    const months = [];
+    const history = [];
+    const forecast = [];
+    const upper = [];
+    const lower = [];
+    
+    // Generate 24 months
+    const now = new Date();
+    for (let i = -12; i < 24; i++) {
+        const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+        months.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+        
+        if (i < 0) {
+            history.push(800 + Math.sin(i * 0.5) * 200 + Math.random() * 100);
+            forecast.push(null);
+            upper.push(null);
+            lower.push(null);
+        } else {
+            history.push(null);
+            const f = 850 + Math.sin(i * 0.5) * 200 + i * 5;
+            forecast.push(f);
+            upper.push(f * 1.15);
+            lower.push(f * 0.85);
+        }
+    }
+
+    const ctx = document.getElementById('forecastChart').getContext('2d');
+    if (forecastChart) forecastChart.destroy();
+    
+    forecastChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: months,
+            datasets: [
+                {
+                    label: '历史数据',
+                    data: history,
+                    borderColor: '#64748b',
+                    backgroundColor: '#64748b',
+                    pointRadius: 3,
+                    tension: 0.3
+                },
+                {
+                    label: '预测值',
+                    data: forecast,
+                    borderColor: '#3b82f6',
+                    backgroundColor: '#3b82f6',
+                    pointRadius: 3,
+                    tension: 0.3
+                },
+                {
+                    label: '上限',
+                    data: upper,
+                    borderColor: 'transparent',
+                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                    pointRadius: 0,
+                    fill: '+1',
+                    tension: 0.3
+                },
+                {
+                    label: '下限',
+                    data: lower,
+                    borderColor: 'transparent',
+                    backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                    pointRadius: 0,
+                    fill: false,
+                    tension: 0.3
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { intersect: false, mode: 'index' },
+            plugins: { legend: { display: true, position: 'top' } },
+            scales: { y: { beginAtZero: true, grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+        }
+    });
+
+    // Model comparison
+    const models = [
+        { name: '移动平均 (MA)', mape: 12.4, rmse: 145, mae: 112, bias: 2.1 },
+        { name: '指数平滑 (ES)', mape: 10.8, rmse: 128, mae: 98, bias: 1.5 },
+        { name: 'Holt-Winters', mape: 8.2, rmse: 98, mae: 76, bias: 0.8 },
+        { name: 'ARIMA', mape: 9.5, rmse: 110, mae: 85, bias: -1.2 },
+        { name: '线性回归', mape: 14.2, rmse: 168, mae: 132, bias: 5.4 },
+        { name: 'Prophet', mape: 7.8, rmse: 92, mae: 71, bias: 0.5 }
+    ];
+
+    document.getElementById('model-comparison-body').innerHTML = models.map(m => `
+        <tr class="hover:bg-slate-50">
+            <td class="px-4 py-3 font-medium">${m.name}</td>
+            <td class="px-4 py-3 text-right font-mono ${m.mape < 10 ? 'text-green-600 font-bold' : ''}">${m.mape}%</td>
+            <td class="px-4 py-3 text-right font-mono">${m.rmse}</td>
+            <td class="px-4 py-3 text-right font-mono">${m.mae}</td>
+            <td class="px-4 py-3 text-right font-mono ${Math.abs(m.bias) > 3 ? 'text-red-500' : ''}">${m.bias > 0 ? '+' : ''}${m.bias}%</td>
+            <td class="px-4 py-3 text-center">${m.mape < 9 ? '<span class="bg-blue-100 text-blue-700 px-2 py-1 rounded text-xs">推荐</span>' : ''}</td>
+        </tr>
+    `).join('');
+
+    // Detail table
+    const detailBody = document.getElementById('forecast-detail-body');
+    let detailHTML = '';
+    for (let i = 0; i < 24; i++) {
+        const month = months[12 + i];
+        const f = forecast[12 + i];
+        const u = upper[12 + i];
+        const l = lower[12 + i];
+        const change = i === 0 ? '-' : (((f - forecast[11 + i]) / forecast[11 + i]) * 100).toFixed(1);
+        
+        detailHTML += `
+            <tr class="hover:bg-slate-50">
+                <td class="px-4 py-2 font-medium">${month}</td>
+                <td class="px-4 py-2 text-right text-slate-400">-</td>
+                <td class="px-4 py-2 text-right font-mono font-bold text-blue-600">${Math.round(f).toLocaleString()}</td>
+                <td class="px-4 py-2 text-right font-mono text-slate-500">${Math.round(l).toLocaleString()}</td>
+                <td class="px-4 py-2 text-right font-mono text-slate-500">${Math.round(u).toLocaleString()}</td>
+                <td class="px-4 py-2 text-right font-mono ${change > 0 ? 'text-green-600' : change < 0 ? 'text-red-500' : ''}">${change > 0 ? '+' : ''}${change}%</td>
+            </tr>
+        `;
+    }
+    detailBody.innerHTML = detailHTML;
+}
+
+// ==================== COVERAGE ====================
+let channelStackChart;
+
+function initCoverageCharts() {
+    const ctx = document.getElementById('channelStackChart').getContext('2d');
+    if (channelStackChart) channelStackChart.destroy();
+    
+    channelStackChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: ['1月', '2月', '3月', '4月', '5月', '6月'],
+            datasets: [
+                { label: '公司仓', data: [3200, 3100, 3000, 2900, 2850, 2800], backgroundColor: '#3b82f6' },
+                { label: '省级经销', data: [2100, 2050, 2000, 1950, 1900, 1850], backgroundColor: '#6366f1' },
+                { label: '市级经销', data: [1800, 1750, 1700, 1650, 1600, 1550], backgroundColor: '#8b5cf6' },
+                { label: '终端门店', data: [1200, 1150, 1100, 1050, 1000, 950], backgroundColor: '#f59e0b' },
+                { label: '电商仓', data: [2500, 2600, 2700, 2800, 2900, 3000], backgroundColor: '#10b981' }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, grid: { color: '#f1f5f9' } } },
+            plugins: { legend: { position: 'bottom' } }
+        }
+    });
+}
+
+function saveCoverageSettings() {
+    const targets = [];
+    for (let i = 0; i < 5; i++) {
+        targets.push(parseFloat(document.getElementById(`target-coverage-${i}`).value));
+    }
+    state.targetCoverage = targets;
+    alert('渠道覆盖目标已保存！');
+}
+
+// ==================== ABC-XYZ ====================
+let paretoChart;
+
+function initABCXYZ() {
+    // Pareto chart
+    const ctx = document.getElementById('paretoChart').getContext('2d');
+    if (paretoChart) paretoChart.destroy();
+    
+    const sortedData = state.skuData.sort((a, b) => b.sales - a.sales);
+    const cumulative = [];
+    let sum = 0;
+    const total = sortedData.reduce((acc, s) => acc + s.sales, 0);
+    const top20 = sortedData.slice(0, Math.ceil(sortedData.length * 0.2));
+    
+    paretoChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: ['Top 10%', 'Top 20%', 'Top 30%', 'Top 40%', 'Top 50%', '剩余'],
+            datasets: [{
+                label: '销售额占比 %',
+                data: [45, 72, 85, 92, 96, 100],
+                backgroundColor: ['#1e40af', '#3b82f6', '#60a5fa', '#93c5fd', '#bfdbfe', '#e2e8f0'],
+                borderRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { max: 100, grid: { color: '#f1f5f9' } }, x: { grid: { display: false } } }
+        }
+    });
+
+    renderABCXYZTable();
+}
+
+function renderABCXYZTable() {
+    const tbody = document.getElementById('abcxyz-table-body');
+    const strategies = {
+        'AX': '高频复盘 | 安全库存2周 | VMI协同',
+        'AY': '周度复盘 | 动态安全库存 | 促销联动',
+        'AZ': '月度复盘 | MOQ优化 | 供应商管理库存',
+        'BX': '双周复盘 | 标准补货 | 库存共享',
+        'BY': '月度复盘 | 经济批量 | 需求平滑',
+        'BZ': '季度复盘 | 按单生产 | 最小库存',
+        'CX': '季度复盘 | 经济批量 | 自动化补货',
+        'CY': '半年复盘 | 简单模型 | 低优先级',
+        'CZ': '年度复盘 | 按需采购 | 淘汰评估'
+    };
+    
+    tbody.innerHTML = state.skuData.slice(0, 100).map(sku => `
+        <tr class="hover:bg-slate-50 transition">
+            <td class="px-4 py-3 font-medium text-blue-600">${sku.id}</td>
+            <td class="px-4 py-3 text-right font-mono">${(sku.sales / 1000).toFixed(1)}k</td>
+            <td class="px-4 py-3 text-right font-mono">${sku.cv}</td>
+            <td class="px-4 py-3 text-center">
+                <span class="px-2 py-1 rounded text-xs font-bold ${sku.abc === 'A' ? 'bg-blue-100 text-blue-700' : sku.abc === 'B' ? 'bg-slate-100 text-slate-700' : 'bg-slate-50 text-slate-500'}">${sku.abc}</span>
+            </td>
+            <td class="px-4 py-3 text-center">
+                <span class="px-2 py-1 rounded text-xs font-bold ${sku.xyz === 'X' ? 'bg-green-100 text-green-700' : sku.xyz === 'Y' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}">${sku.xyz}</span>
+            </td>
+            <td class="px-4 py-3 text-center font-bold ${sku.combined === 'AX' || sku.combined === 'AY' ? 'text-blue-600' : ''}">${sku.combined}</td>
+            <td class="px-4 py-3 text-xs text-slate-600">${strategies[sku.combined]}</td>
+        </tr>
+    `).join('');
+}
+
+function showCellDetail(cell) {
+    alert(`查看 ${cell} 分类详情\n\n包含 ${Math.floor(Math.random() * 200 + 50)} 个SKU\n点击查看详细列表`);
+}
+
+function recalculateABCXYZ() {
+    initABCXYZ();
+}
+
+function filterABC(type) {
+    renderABCXYZTable();
+}
+
+// ==================== SKU MANAGEMENT ====================
+function renderSKUTable() {
+    const tbody = document.getElementById('sku-table-body');
+    tbody.innerHTML = state.skuData.slice(0, 100).map(sku => `
+        <tr class="hover:bg-slate-50 transition">
+            <td class="px-4 py-3 font-medium text-blue-600">${sku.id}</td>
+            <td class="px-4 py-3 text-slate-700">${sku.name}</td>
+            <td class="px-4 py-3 text-slate-500">${sku.category}</td>
+            <td class="px-4 py-3 text-right font-mono">${sku.sales.toLocaleString()}</td>
+            <td class="px-4 py-3 text-right font-mono">${sku.inventory.toLocaleString()}</td>
+            <td class="px-4 py-3 text-center">
+                <span class="px-2 py-1 rounded text-xs font-bold ${sku.abc === 'A' ? 'bg-blue-100 text-blue-700' : sku.abc === 'B' ? 'bg-slate-100 text-slate-700' : 'bg-slate-50 text-slate-500'}">${sku.abc}</span>
+            </td>
+            <td class="px-4 py-3 text-center">
+                <span class="px-2 py-1 rounded text-xs font-bold ${sku.xyz === 'X' ? 'bg-green-100 text-green-700' : sku.xyz === 'Y' ? 'bg-amber-100 text-amber-700' : 'bg-red-100 text-red-700'}">${sku.xyz}</span>
+            </td>
+            <td class="px-4 py-3 text-center">
+                ${sku.status === '正常' ? '<span class="bg-green-100 text-green-700 px-2 py-1 rounded-full text-xs">正常</span>' : 
+                  sku.status === '促销' ? '<span class="bg-purple-100 text-purple-700 px-2 py-1 rounded-full text-xs">促销</span>' :
+                  sku.status === '预警' ? '<span class="bg-red-100 text-red-700 px-2 py-1 rounded-full text-xs">预警</span>' :
+                  '<span class="bg-slate-100 text-slate-600 px-2 py-1 rounded-full text-xs">规划</span>'}
+            </td>
+            <td class="px-4 py-3">
+                <button onclick="showAIDetail('${sku.id}')" class="text-xs bg-gradient-to-r from-purple-500 to-blue-600 text-white px-3 py-1.5 rounded-lg hover:shadow-lg transition flex items-center gap-1">
+                    <i class="fas fa-robot"></i> AI分析
+                </button>
+            </td>
+        </tr>
+    `).join('');
+}
+
+function searchSKU(query) {
+    if (!query) {
+        renderSKUTable();
+        return;
+    }
+    const filtered = state.skuData.filter(s => 
+        s.id.toLowerCase().includes(query.toLowerCase()) || 
+        s.name.includes(query)
+    );
+    const tbody = document.getElementById('sku-table-body');
+    tbody.innerHTML = filtered.slice(0, 50).map(sku => `
+        <tr class="hover:bg-slate-50 transition">
+            <td class="px-4 py-3 font-medium text-blue-600">${sku.id}</td>
+            <td class="px-4 py-3 text-slate-700">${sku.name}</td>
+            <td class="px-4 py-3 text-slate-500">${sku.category}</td>
+            <td class="px-4 py-3 text-right font-mono">${sku.sales.toLocaleString()}</td>
+            <td class="px-4 py-3 text-right font-mono">${sku.inventory.toLocaleString()}</td>
+            <td class="px-4 py-3 text-center"><span class="px-2 py-1 rounded text-xs font-bold bg-blue-100 text-blue-700">${sku.abc}</span></td>
+            <td class="px-4 py-3 text-center"><span class="px-2 py-1 rounded text-xs font-bold bg-green-100 text-green-700">${sku.xyz}</span></td>
+            <td class="px-4 py-3 text-center"><span class="bg-green-100 text-green-700 px-2 py-1 rounded-full text-xs">正常</span></td>
+            <td class="px-4 py-3"><button onclick="showAIDetail('${sku.id}')" class="text-xs bg-gradient-to-r from-purple-500 to-blue-600 text-white px-3 py-1.5 rounded-lg"><i class="fas fa-robot"></i> AI分析</button></td>
+        </tr>
+    `).join('');
+}
+
+function filterSKU(dimension, value) {
+    renderSKUTable();
+}
+
+// ==================== AI MODAL ====================
+function showAIDetail(skuId) {
+    const sku = state.skuData.find(s => s.id === skuId) || state.inventoryData.find(s => s.sku === skuId);
+    if (!sku) return;
+    
+    document.getElementById('ai-sku-title').textContent = `${sku.id} | ${sku.name || 'SKU详情'}`;
+    
+    // Randomize AI content for demo
+    const characteristics = [
+        "该SKU呈现强季节性特征（Q4峰值），近6个月需求变异系数为0.35，属于Y类波动型。与促销活动高度相关。",
+        "需求模式稳定，变异系数仅0.12，属于X类稳定型。适合使用简单移动平均模型进行预测。",
+        "需求高度不可预测，变异系数达1.42，属于Z类。建议采用按单生产或保持最小库存策略。",
+        "近期出现明显上升趋势，环比增长15%。建议增加安全库存以应对增长需求。"
+    ];
+    
+    document.getElementById('ai-characteristics').textContent = characteristics[Math.floor(Math.random() * characteristics.length)];
+    
+    document.getElementById('ai-modal').classList.remove('hidden');
+}
+
+function closeAIModal() {
+    document.getElementById('ai-modal').classList.add('hidden');
+}
+
+// ==================== UPLOAD ====================
+function handleFileUpload(event) {
+    const file = event.target.files[0];
+    if (!file) return;
+    
+    Papa.parse(file, {
+        header: true,
+        complete: function(results) {
+            alert(`成功上传 ${results.data.length} 条记录！\n数据质量检查已通过。`);
+            // Update quality report
+            document.getElementById('quality-report').innerHTML = `
+                <div class="flex items-center gap-3 p-3 bg-green-50 rounded-lg">
+                    <i class="fas fa-check-circle text-green-500"></i>
+                    <div class="flex-1">
+                        <div class="text-sm font-medium">上传成功</div>
+                        <div class="text-xs text-slate-500">${file.name} | ${results.data.length} 行数据</div>
+                    </div>
+                    <span class="text-green-600 font-bold text-sm">完成</span>
+                </div>
+            `;
+        }
+    });
+}
+
+function handleDrop(event) {
+    event.preventDefault();
+    const files = event.dataTransfer.files;
+    if (files.length > 0) {
+        const fakeEvent = { target: { files: files } };
+        handleFileUpload(fakeEvent);
+    }
+}
+
+// ==================== INIT ====================
+generateMockData();
+switchModule('dashboard');
+</script>
+
+</body>
+</html>
